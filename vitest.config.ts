@@ -2,7 +2,8 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(async () => {
-  const { cloudflareTest } = await import("@cloudflare/vitest-pool-workers");
+  const { cloudflareTest, readD1Migrations } = await import("@cloudflare/vitest-pool-workers");
+  const migrations = await readD1Migrations(path.resolve(__dirname, "drizzle"));
 
   return {
     plugins: [
@@ -10,6 +11,8 @@ export default defineConfig(async () => {
         miniflare: {
           compatibilityDate: "2025-11-23",
           compatibilityFlags: ["nodejs_compat"],
+          d1Databases: ["DB"],
+          bindings: { TEST_MIGRATIONS: migrations },
         },
       }),
     ],

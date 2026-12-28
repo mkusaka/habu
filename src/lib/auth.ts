@@ -66,9 +66,9 @@ function buildAuth(db: D1Database) {
       storeSessionInDatabase: true,
       cookieCache: {
         enabled: true,
-        maxAge: 60 * 60 * 24 * 7, // 7 days
+        maxAge: 60 * 60, // 1 hour, so active sessions reach the DB and get extended
         strategy: "jwe", // Use JWE for encrypted session cookies
-        refreshCache: true,
+        version: "2", // Bump to invalidate cookies cached with older settings
       },
     },
 
@@ -171,7 +171,10 @@ export async function getSessionWithRecovery(
 ): Promise<Session | null> {
   const state = getAuthState(db);
   const auth = createAuth(db, ctx);
-  const first = await raceHang(auth.api.getSession({ headers }), SESSION_TIMEOUT_MS);
+  // Server components pass a plain object and cannot write cookies. Refreshing there would
+  // extend the DB session but not the browser cookie, so leave it to route handlers.
+  const input = { headers, query: { disableRefresh: !(headers instanceof Headers) } };
+  const first = await raceHang(auth.api.getSession(input), SESSION_TIMEOUT_MS);
   if (first !== HANG) {
     return first;
   }
@@ -182,7 +185,7 @@ export async function getSessionWithRecovery(
   }
 
   const fresh = createAuth(db, ctx);
-  const second = await raceHang(fresh.api.getSession({ headers }), SESSION_RETRY_TIMEOUT_MS);
+  const second = await raceHang(fresh.api.getSession(input), SESSION_RETRY_TIMEOUT_MS);
   const recovered = second !== HANG;
   console.warn("better_auth_session_hang", { recovered });
 

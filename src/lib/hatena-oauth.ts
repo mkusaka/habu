@@ -106,6 +106,12 @@ export async function getRequestToken(
   return { token: oauthToken, tokenSecret: oauthTokenSecret };
 }
 
+// One state cookie per request token, so starting OAuth again (another tab, a retry) does not
+// overwrite the state of a flow that is still in progress. Hashed because tokens are base64.
+export function getOAuthStateCookieName(token: string): string {
+  return `habu_oauth_state_${CryptoJS.SHA256(token).toString()}`;
+}
+
 // Get authorize URL
 export function getAuthorizeUrl(token: string): string {
   return `${HATENA_AUTHORIZE_URL}?oauth_token=${encodeURIComponent(token)}`;

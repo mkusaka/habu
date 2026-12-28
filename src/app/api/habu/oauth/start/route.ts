@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRequestToken, getAuthorizeUrl } from "@/lib/hatena-oauth";
+import { getRequestToken, getAuthorizeUrl, getOAuthStateCookieName } from "@/lib/hatena-oauth";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createAuth, getSessionWithRecovery } from "@/lib/auth";
 import CryptoJS from "crypto-js";
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     const response = NextResponse.redirect(getAuthorizeUrl(token));
 
     // Set OAuth state cookie
-    response.cookies.set("habu_oauth_state", encryptedState, {
+    response.cookies.set(getOAuthStateCookieName(token), encryptedState, {
       httpOnly: true,
       secure: env.NEXTJS_ENV === "production",
       sameSite: "lax",

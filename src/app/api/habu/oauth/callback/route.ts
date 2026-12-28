@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAccessToken, fetchHatenaUserInfo, HATENA_OAUTH_SCOPE } from "@/lib/hatena-oauth";
+import {
+  getAccessToken,
+  fetchHatenaUserInfo,
+  getOAuthStateCookieName,
+  HATENA_OAUTH_SCOPE,
+} from "@/lib/hatena-oauth";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getDb } from "@/db/client";
 import { hatenaTokens, users } from "@/db/schema";
@@ -31,9 +36,16 @@ export async function GET(request: NextRequest) {
     }
 
     // Get encrypted OAuth state from cookie
-    const encryptedState = request.cookies.get("habu_oauth_state")?.value;
+    const stateCookieName = getOAuthStateCookieName(oauthToken);
+    const encryptedState = request.cookies.get(stateCookieName)?.value;
 
     if (!encryptedState) {
+      console.warn("OAuth state cookie not found for callback token", {
+        otherPendingStates: request.cookies
+          .getAll()
+          .filter(({ name }) => name.startsWith("habu_oauth_state")).length,
+        tokenHasSpace: oauthToken.includes(" "),
+      });
       return NextResponse.redirect(new URL("/settings?error=state_missing", request.url));
     }
 
@@ -130,7 +142,7 @@ export async function GET(request: NextRequest) {
     const response = NextResponse.redirect(
       new URL(`${returnTo}?success=hatena_connected`, request.url),
     );
-    response.cookies.delete("habu_oauth_state");
+    response.cookies.delete(stateCookieName);
 
     return response;
   } catch (error) {

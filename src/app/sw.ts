@@ -74,6 +74,13 @@ const serwist = new Serwist({
       method: "GET",
       handler: new NetworkOnly(),
     },
+    {
+      // Each redirect here carries a one-time token. defaultCache would replay a used or expired one
+      // when the network is slow.
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/habu/oauth/"),
+      method: "GET",
+      handler: new NetworkOnly(),
+    },
     ...defaultCache,
   ],
 });

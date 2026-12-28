@@ -86,6 +86,9 @@ function buildAuth(db: D1Database) {
 
     // Trust the host header for Cloudflare Workers
     advanced: {
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip"],
+      },
       useSecureCookies: process.env.NODE_ENV === "production",
       crossSubDomainCookies: {
         enabled: false,

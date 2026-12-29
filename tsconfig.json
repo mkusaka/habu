@@ -30,7 +30,7 @@
     "types": [
       "./cloudflare-env.d.ts",
       "node",
-      "@cloudflare/vitest-pool-workers"
+      "@cloudflare/vitest-plugin"
     ]
   },
   "include": [

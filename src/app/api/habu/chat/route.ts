@@ -226,7 +226,7 @@ export async function POST(request: NextRequest) {
           tools,
           maxOutputTokens: 3072,
           stopWhen: stepCountIs(8),
-          experimental_onToolCallFinish: ({ toolCall, success, output, error, durationMs }) => {
+          onToolExecutionEnd: ({ toolCall, toolOutput, toolExecutionMs }) => {
             writer.write({
               type: "data-tool-summary",
               id: toolCall.toolCallId,
@@ -234,9 +234,9 @@ export async function POST(request: NextRequest) {
                 toolCallId: toolCall.toolCallId,
                 toolName: toolCall.toolName,
                 input: toolCall.input,
-                output: success ? output : undefined,
-                error: success ? undefined : error,
-                durationMs,
+                output: toolOutput.type === "tool-result" ? toolOutput.output : undefined,
+                error: toolOutput.type === "tool-error" ? toolOutput.error : undefined,
+                durationMs: toolExecutionMs,
               }),
             });
           },

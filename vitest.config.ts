@@ -2,7 +2,7 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(async () => {
-  const { cloudflareTest, readD1Migrations } = await import("@cloudflare/vitest-pool-workers");
+  const { cloudflareTest, readD1Migrations } = await import("@cloudflare/vitest-plugin");
   const migrations = await readD1Migrations(path.resolve(__dirname, "drizzle"));
 
   return {

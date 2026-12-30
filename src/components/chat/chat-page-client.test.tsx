@@ -28,15 +28,9 @@ vi.mock("@ai-sdk/react", () => ({
   }),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: pushMock,
-    refresh: refreshMock,
-  }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({
+vi.mock("@inertiajs/react", () => ({
+  router: { visit: pushMock, reload: refreshMock },
+  Link: ({
     href,
     children,
     ...props

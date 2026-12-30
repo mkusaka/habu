@@ -11,15 +11,9 @@ const { pushMock, refreshMock } = vi.hoisted(() => ({
   refreshMock: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: pushMock,
-    refresh: refreshMock,
-  }),
-}));
-
-vi.mock("next/link", () => ({
-  default: ({
+vi.mock("@inertiajs/react", () => ({
+  router: { visit: pushMock, reload: refreshMock },
+  Link: ({
     href,
     children,
     ...props
@@ -46,7 +40,7 @@ const historyThreads = [
     title: "History 1",
     query: "search one",
     url: "https://example.com/one",
-    updatedAt: new Date("2026-03-08T00:00:00Z"),
+    updatedAt: "2026-03-08T00:00:00Z",
     messageCount: 3,
     lastMessagePreview: "preview one",
   },
@@ -55,7 +49,7 @@ const historyThreads = [
     title: "History 2",
     query: "search two",
     url: "https://example.com/two",
-    updatedAt: new Date("2026-03-07T00:00:00Z"),
+    updatedAt: "2026-03-07T00:00:00Z",
     messageCount: 2,
     lastMessagePreview: "preview two",
   },

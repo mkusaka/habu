@@ -1,0 +1,62 @@
+import { eq } from "drizzle-orm";
+import { getSession, type AppContext } from "@/server/context";
+import { getDb } from "@/db/client";
+import { users } from "@/db/schema";
+
+interface HatenaRouteContext {
+  userId: string;
+  hatenaId: string;
+  accessToken: string;
+  accessTokenSecret: string;
+  consumerKey: string;
+  consumerSecret: string;
+}
+
+type HatenaRouteAuthResult =
+  | {
+      ok: true;
+      context: HatenaRouteContext;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+    };
+
+export async function getHatenaRouteContext(c: AppContext): Promise<HatenaRouteAuthResult> {
+  const { env } = c;
+  const session = await getSession(c);
+
+  if (!session?.user) {
+    return { ok: false, status: 401, error: "Not authenticated" };
+  }
+
+  const db = getDb(env.DB);
+  const user = await db.query.users.findFirst({
+    where: eq(users.id, session.user.id),
+    with: { hatenaToken: true },
+  });
+
+  if (!user?.hatenaToken) {
+    return { ok: false, status: 400, error: "Hatena not connected" };
+  }
+
+  const consumerKey = env.HATENA_CONSUMER_KEY;
+  const consumerSecret = env.HATENA_CONSUMER_SECRET;
+
+  if (!consumerKey || !consumerSecret) {
+    return { ok: false, status: 500, error: "Server configuration error" };
+  }
+
+  return {
+    ok: true,
+    context: {
+      userId: session.user.id,
+      hatenaId: user.hatenaId || "",
+      accessToken: user.hatenaToken.accessToken,
+      accessTokenSecret: user.hatenaToken.accessTokenSecret,
+      consumerKey,
+      consumerSecret,
+    },
+  };
+}

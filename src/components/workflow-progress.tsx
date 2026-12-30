@@ -1,5 +1,3 @@
-"use client";
-
 import { CheckCircle2, Circle, FileText, Loader2, XCircle } from "lucide-react";
 import type { WorkflowStepState } from "@/lib/bookmark-suggestion-progress";
 import { formatElapsedMs, getRunningStepLabels } from "@/lib/bookmark-suggestion-progress";

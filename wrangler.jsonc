@@ -5,7 +5,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "habu",
-	"main": ".open-next/worker.js",
+	"main": "src/server/app.ts",
 	"compatibility_date": "2025-11-23",
 	"compatibility_flags": [
 		"nodejs_compat",
@@ -13,7 +13,8 @@
 	],
 	"assets": {
 		"binding": "ASSETS",
-		"directory": ".open-next/assets"
+		// The Worker adds page data to index.html, so "/" must reach it instead of the asset
+		"html_handling": "none"
 	},
 	"observability": {
 		"enabled": true,

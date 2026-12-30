@@ -1,5 +1,5 @@
+import { Link } from "@inertiajs/react";
 import { type ReactNode } from "react";
-import Link from "next/link";
 import { type VariantProps } from "class-variance-authority";
 import { buttonVariants } from "./button";
 import { cn } from "@/lib/utils";

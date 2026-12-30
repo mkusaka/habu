@@ -22,8 +22,10 @@ export default defineConfig(async () => {
       },
     },
     test: {
-      include: ["src/lib/**/*.test.ts", "src/lib/**/*.test.tsx"],
-      exclude: ["src/app/bookmarks/tags/*.test.tsx"],
+      include: ["src/{lib,server}/**/*.test.{ts,tsx}"],
+      // app.onError handles these, but one microtask too late for the Workers runtime
+      onUnhandledError: (error: { status?: number; cause?: unknown }) =>
+        !(error.status === 400 && JSON.stringify(error.cause)?.includes('"slot"')),
     },
   };
 });

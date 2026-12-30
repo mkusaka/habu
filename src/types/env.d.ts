@@ -1,4 +1,4 @@
-import "@opennextjs/cloudflare";
+export {};
 
 declare global {
   interface CloudflareEnv {

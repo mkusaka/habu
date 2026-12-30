@@ -42,12 +42,6 @@ export interface BookmarkResponse {
 }
 
 // Suggest API types (generate without saving)
-export interface SuggestRequest {
-  url: string;
-  /** User-provided context for AI generation (e.g., page content, supplementary info) */
-  userContext?: string;
-}
-
 export interface PageMetadata {
   title?: string;
   description?: string;
@@ -95,11 +89,6 @@ export interface TagMappingCandidate {
   sourceCount?: number;
   targetCount?: number;
   suggested?: boolean;
-}
-
-export interface TagCleanupRequest {
-  mode: "preview" | "apply";
-  mappings: TagMappingCandidate[];
 }
 
 export interface TagCleanupCandidatesResponse {

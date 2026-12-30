@@ -1,5 +1,3 @@
-"use client";
-
 import type { FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,8 +30,8 @@ interface SearchPanelProps {
   onOpenSearch: (params: { query?: string; url?: string; sessionId?: string }) => void;
 }
 
-function formatRelativeDate(timestamp: Date): string {
-  return timestamp.toLocaleString("ja-JP", {
+function formatRelativeDate(timestamp: string): string {
+  return new Date(timestamp).toLocaleString("ja-JP", {
     month: "short",
     day: "numeric",
     hour: "2-digit",

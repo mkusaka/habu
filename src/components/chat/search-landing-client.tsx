@@ -1,5 +1,4 @@
-"use client";
-
+import { Link, router } from "@inertiajs/react";
 import {
   useState,
   type ChangeEvent,
@@ -7,13 +6,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import { Bookmark, Clock3, ExternalLink, History, Home, Search, Send, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import Link from "next/link";
 import type { ChatThreadSummary } from "@/lib/chat-history";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -130,7 +127,6 @@ export function SearchLandingClient({
   selectedBookmark: initialSelectedBookmark,
   historyThreads,
 }: SearchLandingClientProps) {
-  const { push } = useRouter();
   const [urlInput, setUrlInput] = useState(initialUrl ?? "");
   const [messageInput, setMessageInput] = useState("");
   const [selectedBookmark, setSelectedBookmark] = useState(initialSelectedBookmark);
@@ -149,7 +145,7 @@ export function SearchLandingClient({
     if (normalizedQuery) searchParams.set("q", normalizedQuery);
     if (normalizedUrl) searchParams.set("url", normalizedUrl);
     const suffix = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
-    push(`/search/${params.sessionId}${suffix}`);
+    router.visit(`/search/${params.sessionId}${suffix}`);
   };
 
   const suggestionCards = urlInput

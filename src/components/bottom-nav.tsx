@@ -1,7 +1,4 @@
-"use client";
-
-import { usePathname } from "next/navigation";
-import Link from "next/link";
+import { Link, usePage } from "@inertiajs/react";
 import { Home, Search, Bookmark, List, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +11,7 @@ const navItems = [
 ];
 
 export function SideNav() {
-  const pathname = usePathname();
+  const pathname = usePage().url.split("?")[0];
 
   const isActive = (href: string) => {
     if (href === "/") {
@@ -43,7 +40,7 @@ export function SideNav() {
 }
 
 export function BottomNav() {
-  const pathname = usePathname();
+  const pathname = usePage().url.split("?")[0];
 
   const isActive = (href: string) => {
     if (href === "/") {

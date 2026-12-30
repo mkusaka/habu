@@ -3,7 +3,7 @@
 // Runtime types generated with workerd@1.20251125.0 2025-11-23 global_fetch_strictly_public,nodejs_compat
 declare namespace Cloudflare {
 	interface GlobalProps {
-		mainModule: typeof import("./.open-next/worker");
+		mainModule: typeof import("./src/server/app");
 	}
 	interface Env {
 		NEXTJS_ENV: string;

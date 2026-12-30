@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, type KeyboardEvent, type ChangeEvent, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";

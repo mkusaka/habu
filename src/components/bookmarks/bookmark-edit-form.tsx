@@ -1,0 +1,852 @@
+import { router } from "@inertiajs/react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group";
+import { toast } from "sonner";
+import {
+  Loader2,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Info,
+  AlertCircle,
+  Copy,
+  MessageCircle,
+  Trash2,
+} from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { deleteBookmark } from "@/lib/bookmark-client";
+import { extractCommentText, extractTagsFromComment } from "@/lib/bookmark-comment";
+import { isBodyWithinLimit } from "@/lib/hatena-body-limit";
+import { LinkButton } from "@/components/ui/link-button";
+import { WorkflowProgress } from "@/components/workflow-progress";
+import {
+  formatWorkflowStepMeta,
+  initBookmarkSuggestionSteps,
+  orderedBookmarkSuggestionSteps,
+  readSseStream,
+  type WorkflowStepState,
+  type WorkflowStepStatus,
+} from "@/lib/bookmark-suggestion-progress";
+
+interface GeneratedResult {
+  summary?: string;
+  tags?: string[];
+  formattedComment?: string;
+  markdown?: string;
+  markdownError?: string;
+  metadata?: {
+    title?: string;
+    description?: string;
+    lang?: string;
+    ogType?: string;
+    siteName?: string;
+    keywords?: string;
+    author?: string;
+  };
+  webContext?: string;
+}
+
+interface BookmarkEditFormProps {
+  bookmarkUrl: string;
+  initialComment: string;
+  bookmarkedAt?: string;
+}
+
+export function BookmarkEditForm({
+  bookmarkUrl,
+  initialComment,
+  bookmarkedAt,
+}: BookmarkEditFormProps) {
+  const [comment, setComment] = useState(initialComment);
+  const [context, setContext] = useState("");
+  const [showContext, setShowContext] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [generatedResult, setGeneratedResult] = useState<GeneratedResult | null>(null);
+  const [workflowRunId, setWorkflowRunId] = useState<string | null>(null);
+  const [workflowSteps, setWorkflowSteps] = useState<Record<string, WorkflowStepState>>(() =>
+    initBookmarkSuggestionSteps(),
+  );
+
+  const handleGenerate = async () => {
+    if (!bookmarkUrl) {
+      toast.error("URL is required");
+      return;
+    }
+
+    setIsGenerating(true);
+    setGeneratedResult(null);
+    setWorkflowRunId(null);
+    setWorkflowSteps(initBookmarkSuggestionSteps(bookmarkUrl));
+
+    try {
+      const response = await fetch("/api/habu/suggest?stream=1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        credentials: "include",
+        body: JSON.stringify({ url: bookmarkUrl, userContext: context || undefined }),
+      });
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        throw new Error(text || "Failed to generate");
+      }
+
+      if (!response.body) {
+        throw new Error("Streaming not supported");
+      }
+
+      let gotResult = false;
+
+      await readSseStream(response.body, ({ event, data }) => {
+        if (!data) return;
+
+        if (event === "preflight") {
+          try {
+            const payload = JSON.parse(data) as {
+              stage?: string;
+              markdown?: string;
+              markdownError?: string;
+              metadata?: GeneratedResult["metadata"];
+              summary?: string;
+              tags?: string[];
+            };
+
+            if (payload.stage === "fetch_markdown_done") {
+              setGeneratedResult((prev) => ({
+                ...prev,
+                markdown: payload.markdown || prev?.markdown,
+                markdownError: payload.markdownError || prev?.markdownError,
+              }));
+            }
+
+            if (payload.stage === "fetch_metadata_done" && payload.metadata) {
+              setGeneratedResult((prev) => ({
+                ...prev,
+                metadata: payload.metadata,
+              }));
+            }
+
+            if (payload.stage === "generate_summary_done" && payload.summary) {
+              setGeneratedResult((prev) => ({
+                ...prev,
+                summary: payload.summary,
+              }));
+            }
+
+            if (payload.stage === "generate_tags_done" && payload.tags) {
+              setGeneratedResult((prev) => ({
+                ...prev,
+                tags: payload.tags,
+              }));
+            }
+          } catch {
+            // ignore parse errors
+          }
+          return;
+        }
+
+        if (event === "workflow") {
+          try {
+            const payload = JSON.parse(data) as {
+              type?: string;
+              payload?: {
+                runId?: string;
+                id?: string;
+                status?: string;
+                startedAt?: number;
+                endedAt?: number;
+                meta?: { provider?: string; model?: string; api?: string };
+              };
+            };
+
+            if (payload.type === "run-created" && payload.payload?.runId) {
+              setWorkflowRunId(payload.payload.runId);
+              return;
+            }
+
+            if (payload.type === "step-start" && payload.payload?.id) {
+              const stepId = payload.payload.id;
+              setWorkflowSteps((prev) => {
+                const existing = prev[stepId];
+                if (!existing) return prev;
+                return {
+                  ...prev,
+                  [stepId]: {
+                    ...existing,
+                    status: "running",
+                    startedAt: payload.payload?.startedAt ?? existing.startedAt ?? Date.now(),
+                    detail: formatWorkflowStepMeta(payload.payload?.meta) ?? existing.detail,
+                  },
+                };
+              });
+              return;
+            }
+
+            if (payload.type === "step-waiting" && payload.payload?.id) {
+              const stepId = payload.payload.id;
+              setWorkflowSteps((prev) => {
+                const existing = prev[stepId];
+                if (!existing) return prev;
+                return {
+                  ...prev,
+                  [stepId]: {
+                    ...existing,
+                    status: "waiting",
+                    startedAt: payload.payload?.startedAt ?? existing.startedAt ?? Date.now(),
+                    detail: formatWorkflowStepMeta(payload.payload?.meta) ?? existing.detail,
+                  },
+                };
+              });
+              return;
+            }
+
+            if (payload.type === "step-result" && payload.payload?.id) {
+              const stepId = payload.payload.id;
+              const statusRaw = payload.payload.status ?? "success";
+              const status: WorkflowStepStatus =
+                statusRaw === "failed"
+                  ? "failed"
+                  : statusRaw === "canceled"
+                    ? "canceled"
+                    : statusRaw === "waiting"
+                      ? "waiting"
+                      : "success";
+
+              setWorkflowSteps((prev) => {
+                const existing = prev[stepId];
+                if (!existing) return prev;
+                return {
+                  ...prev,
+                  [stepId]: {
+                    ...existing,
+                    status,
+                    endedAt: payload.payload?.endedAt ?? existing.endedAt ?? Date.now(),
+                    detail: formatWorkflowStepMeta(payload.payload?.meta) ?? existing.detail,
+                  },
+                };
+              });
+              return;
+            }
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        if (event === "result") {
+          try {
+            const payload = JSON.parse(data) as {
+              success: boolean;
+              error?: string;
+              summary?: string;
+              tags?: string[];
+              formattedComment?: string;
+              markdown?: string;
+              markdownError?: string;
+              metadata?: GeneratedResult["metadata"];
+              webContext?: string;
+            };
+            if (!payload.success) throw new Error(payload.error || "Failed to generate");
+            gotResult = true;
+            setGeneratedResult({
+              summary: payload.summary,
+              tags: payload.tags,
+              formattedComment: payload.formattedComment,
+              markdown: payload.markdown,
+              markdownError: payload.markdownError,
+              metadata: payload.metadata,
+              webContext: payload.webContext,
+            });
+          } catch (e) {
+            toast.error("Generation failed", {
+              description: e instanceof Error ? e.message : "Unknown error",
+            });
+          }
+          return;
+        }
+
+        if (event === "error") {
+          try {
+            const payload = JSON.parse(data) as { message?: string };
+            toast.error("Generation failed", { description: payload.message || "Unknown error" });
+          } catch {
+            toast.error("Generation failed");
+          }
+        }
+      });
+
+      if (!gotResult) {
+        throw new Error("Failed to generate");
+      }
+      toast.success("Generated!", { description: "AI-generated summary and tags are ready." });
+    } catch (error) {
+      toast.error("Generation failed", {
+        description: error instanceof Error ? error.message : "Unknown error",
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const saveComment = async (nextComment: string, successMessage: string) => {
+    const response = await fetch("/api/habu/bookmark", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ url: bookmarkUrl, comment: nextComment }),
+    });
+
+    const data = (await response.json()) as { success: boolean; error?: string };
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "Failed to update bookmark");
+    }
+
+    setComment(nextComment);
+    toast.success(successMessage);
+  };
+
+  const handleApplyGenerated = () => {
+    if (generatedResult?.formattedComment) {
+      setComment(generatedResult.formattedComment);
+      toast.success("Applied generated comment");
+    }
+  };
+
+  const handleApplyAndSave = async () => {
+    if (!generatedResult?.formattedComment) return;
+
+    const newComment = generatedResult.formattedComment;
+
+    setIsUpdating(true);
+    try {
+      await saveComment(newComment, "Applied and saved!");
+    } catch (error) {
+      toast.error("Update failed", {
+        description: error instanceof Error ? error.message : "Unknown error",
+      });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!bookmarkUrl) {
+      toast.error("URL is required");
+      return;
+    }
+
+    setIsUpdating(true);
+
+    try {
+      await saveComment(comment, "Bookmark updated!");
+    } catch (error) {
+      toast.error("Update failed", {
+        description: error instanceof Error ? error.message : "Unknown error",
+      });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!bookmarkUrl) {
+      toast.error("URL is required");
+      return;
+    }
+
+    setIsDeleting(true);
+
+    try {
+      const data = await deleteBookmark(bookmarkUrl);
+
+      if (!data.success) {
+        throw new Error(data.error || "Failed to delete bookmark");
+      }
+
+      toast.success("Bookmark deleted!");
+      router.visit("/bookmarks");
+    } catch (error) {
+      toast.error("Delete failed", {
+        description: error instanceof Error ? error.message : "Unknown error",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleCopy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error("Failed to copy");
+    }
+  };
+
+  const currentTags = extractTagsFromComment(comment);
+  const currentCommentText = extractCommentText(comment);
+  const isCommentTooLong = comment && !isBodyWithinLimit(bookmarkUrl, comment);
+
+  return (
+    <>
+      {/* Workflow Progress */}
+      {(isGenerating || workflowRunId) && (
+        <WorkflowProgress
+          isRunning={isGenerating}
+          runId={workflowRunId}
+          steps={orderedBookmarkSuggestionSteps(workflowSteps, {
+            hideInternalSteps: true,
+            hasUserContext: !!context,
+          })}
+        />
+      )}
+
+      {/* Comment Input */}
+      <Field data-invalid={isCommentTooLong ? true : undefined}>
+        <FieldLabel htmlFor="comment">Comment</FieldLabel>
+        <InputGroup>
+          <InputGroupTextarea
+            id="comment"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Your comment"
+            rows={3}
+            aria-invalid={isCommentTooLong ? true : undefined}
+          />
+        </InputGroup>
+        <FieldError>
+          {isCommentTooLong
+            ? "Comment is too long for this URL. Please shorten your comment."
+            : undefined}
+        </FieldError>
+        {currentTags.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {currentTags.map((tag, i) => (
+              <Badge key={i} variant="secondary">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        )}
+        {currentCommentText && (
+          <p className="text-xs text-muted-foreground">{currentCommentText}</p>
+        )}
+      </Field>
+
+      {/* Context Toggle */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={() => setShowContext(!showContext)}
+          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        >
+          {showContext ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          <span>Add context for AI generation</span>
+        </button>
+        {showContext && (
+          <Field>
+            <FieldLabel htmlFor="context">
+              Context (for pages that fail to fetch or need extra info)
+            </FieldLabel>
+            <InputGroup>
+              <InputGroupTextarea
+                id="context"
+                value={context}
+                onChange={(e) => setContext(e.target.value)}
+                placeholder="Paste page content, add notes, or provide context for AI to use..."
+                rows={5}
+                className="text-sm"
+              />
+            </InputGroup>
+            <FieldDescription className="text-xs">
+              This context will be used when generating summaries and tags. Useful for bot-blocked
+              pages or to add supplementary information.
+            </FieldDescription>
+          </Field>
+        )}
+      </div>
+
+      {/* Bookmark Info */}
+      {bookmarkedAt && (
+        <div className="text-xs text-muted-foreground">
+          Bookmarked: {new Date(bookmarkedAt).toLocaleString("ja-JP")}
+        </div>
+      )}
+
+      {/* Generated Result */}
+      {generatedResult &&
+        (generatedResult.summary || generatedResult.tags || generatedResult.formattedComment) && (
+          <div className="p-3 bg-muted rounded-md space-y-3 text-sm">
+            <div>
+              <div className="font-medium flex items-center gap-2 mb-2">
+                <Sparkles className="size-4 text-primary" />
+                Generated Preview
+              </div>
+              {generatedResult.tags && generatedResult.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {generatedResult.tags.map((tag, i) => (
+                    <Badge key={i} variant="secondary">
+                      {tag}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {generatedResult.summary && (
+                <p className="text-muted-foreground">{generatedResult.summary}</p>
+              )}
+              {generatedResult.formattedComment && (
+                <div className="pt-2 border-t">
+                  <p className="text-xs text-muted-foreground mb-1">Formatted comment:</p>
+                  <code className="text-xs bg-background p-2 rounded block break-all">
+                    {generatedResult.formattedComment}
+                  </code>
+                  <div className="flex gap-2 mt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleApplyGenerated}
+                      className="flex-1"
+                    >
+                      Apply
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleApplyAndSave}
+                      disabled={isUpdating}
+                      className="flex-1"
+                    >
+                      {isUpdating ? "Saving..." : "Apply & Save"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* Raw Content (debug) - shown during workflow or after generation */}
+      {generatedResult &&
+        (generatedResult.markdown ||
+          generatedResult.markdownError ||
+          generatedResult.metadata ||
+          generatedResult.webContext ||
+          generatedResult.summary ||
+          generatedResult.tags) && (
+          <div className="p-3 bg-muted rounded-md text-sm">
+            <details className="mt-1 group">
+              <summary className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer list-none">
+                <ChevronDown className="size-3 transition-transform group-open:rotate-180" />
+                <span>Raw content (debug)</span>
+              </summary>
+
+              <div className="mt-2 space-y-3">
+                {/* Metadata */}
+                {generatedResult.metadata && Object.keys(generatedResult.metadata).length > 0 && (
+                  <details className="rounded border border-border/50 bg-background/40 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none">
+                      <div className="flex items-center gap-1">
+                        <Info className="size-3" />
+                        Metadata
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(JSON.stringify(generatedResult.metadata, null, 2), "Metadata");
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <div className="mt-2 bg-background p-2 rounded text-xs space-y-1">
+                      {generatedResult.metadata.title && (
+                        <div>
+                          <span className="text-muted-foreground">title:</span>{" "}
+                          {generatedResult.metadata.title}
+                        </div>
+                      )}
+                      {generatedResult.metadata.description && (
+                        <div>
+                          <span className="text-muted-foreground">description:</span>{" "}
+                          {generatedResult.metadata.description}
+                        </div>
+                      )}
+                      {generatedResult.metadata.siteName && (
+                        <div>
+                          <span className="text-muted-foreground">site:</span>{" "}
+                          {generatedResult.metadata.siteName}
+                        </div>
+                      )}
+                      {generatedResult.metadata.lang && (
+                        <div>
+                          <span className="text-muted-foreground">lang:</span>{" "}
+                          {generatedResult.metadata.lang}
+                        </div>
+                      )}
+                      {generatedResult.metadata.ogType && (
+                        <div>
+                          <span className="text-muted-foreground">type:</span>{" "}
+                          {generatedResult.metadata.ogType}
+                        </div>
+                      )}
+                      {generatedResult.metadata.keywords && (
+                        <div>
+                          <span className="text-muted-foreground">keywords:</span>{" "}
+                          {generatedResult.metadata.keywords}
+                        </div>
+                      )}
+                      {generatedResult.metadata.author && (
+                        <div>
+                          <span className="text-muted-foreground">author:</span>{" "}
+                          {generatedResult.metadata.author}
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                )}
+
+                {/* Generated Summary */}
+                {generatedResult.summary && (
+                  <details className="rounded border border-border/50 bg-background/40 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none">
+                      <div className="flex items-center gap-1">
+                        <Info className="size-3" />
+                        Generated summary ({generatedResult.summary.length} chars)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(generatedResult.summary!, "Summary");
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <ScrollArea className="mt-2 max-h-48 rounded bg-background">
+                      <pre className="p-2 text-xs whitespace-pre-wrap break-all">
+                        {generatedResult.summary}
+                      </pre>
+                    </ScrollArea>
+                  </details>
+                )}
+
+                {/* Generated Tags */}
+                {generatedResult.tags && generatedResult.tags.length > 0 && (
+                  <details className="rounded border border-border/50 bg-background/40 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none">
+                      <div className="flex items-center gap-1">
+                        <Info className="size-3" />
+                        Generated tags ({generatedResult.tags.length} tags)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(generatedResult.tags!.join(", "), "Tags");
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <div className="mt-2 bg-background p-2 rounded text-xs flex flex-wrap gap-1">
+                      {generatedResult.tags.map((tag, i) => (
+                        <Badge key={i} variant="secondary">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  </details>
+                )}
+
+                {/* Web Context */}
+                {generatedResult.webContext && (
+                  <details className="rounded border border-border/50 bg-background/40 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none">
+                      <div className="flex items-center gap-1">
+                        <Info className="size-3" />
+                        Web Search Context
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(generatedResult.webContext!, "Web Context");
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <ScrollArea className="mt-2 max-h-48 rounded bg-background">
+                      <pre className="p-2 text-xs whitespace-pre-wrap break-all">
+                        {generatedResult.webContext}
+                      </pre>
+                    </ScrollArea>
+                  </details>
+                )}
+
+                {/* Markdown */}
+                {generatedResult.markdown ? (
+                  <details className="rounded border border-border/50 bg-background/40 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none">
+                      <div className="flex items-center gap-1">
+                        <FileText className="size-3" />
+                        Markdown ({generatedResult.markdown.length.toLocaleString()} chars)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(generatedResult.markdown!, "Markdown");
+                        }}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <ScrollArea className="mt-2 max-h-64 rounded bg-background">
+                      <pre className="p-2 text-xs whitespace-pre-wrap break-all">
+                        {generatedResult.markdown}
+                      </pre>
+                    </ScrollArea>
+                  </details>
+                ) : generatedResult.markdownError ? (
+                  <details className="rounded border border-yellow-200/60 bg-yellow-50/60 dark:border-yellow-900/50 dark:bg-yellow-900/20 p-2">
+                    <summary className="flex items-center justify-between text-xs font-medium cursor-pointer list-none text-yellow-700 dark:text-yellow-200">
+                      <div className="flex items-center gap-1">
+                        <AlertCircle className="size-3" />
+                        Markdown fetch error
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleCopy(generatedResult.markdownError!, "Markdown error");
+                        }}
+                        className="text-yellow-600 hover:text-yellow-900 dark:text-yellow-200 dark:hover:text-yellow-100"
+                      >
+                        <Copy className="size-3" />
+                      </button>
+                    </summary>
+                    <ScrollArea className="mt-2 max-h-24 rounded">
+                      <pre className="p-2 text-xs text-yellow-800 dark:text-yellow-200 whitespace-pre-wrap break-all">
+                        {generatedResult.markdownError}
+                      </pre>
+                    </ScrollArea>
+                  </details>
+                ) : null}
+              </div>
+            </details>
+          </div>
+        )}
+
+      {/* Action Buttons */}
+      <div className="flex gap-2">
+        <Button
+          onClick={handleGenerate}
+          disabled={isGenerating}
+          variant="outline"
+          className="flex-1"
+          size="lg"
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="size-4 mr-2 animate-spin" />
+              Generating...
+            </>
+          ) : (
+            <>
+              <Sparkles className="size-4 mr-2" />
+              Generate
+            </>
+          )}
+        </Button>
+
+        <Button
+          onClick={handleUpdate}
+          disabled={isUpdating || !!isCommentTooLong}
+          className="flex-1"
+          size="lg"
+        >
+          {isUpdating ? (
+            <>
+              <Loader2 className="size-4 mr-2 animate-spin" />
+              Updating...
+            </>
+          ) : (
+            "Update"
+          )}
+        </Button>
+      </div>
+
+      {/* Chat Button */}
+      <LinkButton
+        href={`/search?url=${encodeURIComponent(bookmarkUrl)}`}
+        variant="outline"
+        className="w-full"
+        size="lg"
+      >
+        <MessageCircle className="size-4 mr-2" />
+        Open Search Page
+      </LinkButton>
+
+      {/* Delete Button */}
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive" size="lg" className="w-full" disabled={isDeleting}>
+            {isDeleting ? (
+              <>
+                <Loader2 className="size-4 mr-2 animate-spin" />
+                Deleting...
+              </>
+            ) : (
+              <>
+                <Trash2 className="size-4 mr-2" />
+                Delete Bookmark
+              </>
+            )}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Bookmark</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this bookmark? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}

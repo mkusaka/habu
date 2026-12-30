@@ -17,11 +17,6 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
     "paths": {
       "@/*": [
         "./src/*"
@@ -30,18 +25,17 @@
     "types": [
       "./cloudflare-env.d.ts",
       "node",
-      "@cloudflare/vitest-plugin"
+      "@cloudflare/vitest-plugin",
+      "vite/client"
     ]
   },
   "include": [
-    "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts",
-    "worker-configuration.d.ts",
-    ".next/dev/types/**/*.ts"
+    "worker-configuration.d.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "dist"
   ]
 }

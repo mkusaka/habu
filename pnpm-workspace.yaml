@@ -7,15 +7,13 @@ allowBuilds:
   workerd: false
 overrides:
   # GHSA-rgj7-g3m4-5g8c (high): sharp < 0.35.4
-  # Next と devDependencies の両方で利用する sharp を修正版に揃える。
+  # 推移的依存の sharp を修正版に揃える。
   sharp: '^0.35.4'
   # GHSA (high): postcss <= 8.5.17
   # 推移的依存も修正版に揃える。
   postcss: '^8.5.23'
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  # Renovate security update: next@16.3.6
-  - next@16.3.6
   # Renovate security update: sharp@0.35.5
   - sharp@0.35.5
   # Renovate security update: zod@4.6.6

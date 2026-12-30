@@ -10,7 +10,7 @@ const historyThreads = Array.from({ length: 6 }).map((_, index) => ({
   title: `History ${index + 1}`,
   query: `query ${index + 1}`,
   url: `https://example.com/${index + 1}`,
-  updatedAt: new Date("2026-03-08T00:00:00Z"),
+  updatedAt: "2026-03-08T00:00:00Z",
   messageCount: index + 1,
   lastMessagePreview: `preview ${index + 1}`,
 }));

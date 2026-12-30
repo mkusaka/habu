@@ -8,7 +8,8 @@ export interface ChatThreadSummary {
   query?: string;
   url?: string;
   title?: string;
-  updatedAt: Date;
+  /** ISO 8601, because page props are sent as JSON */
+  updatedAt: string;
   messageCount: number;
   lastMessagePreview?: string;
 }
@@ -55,7 +56,7 @@ export async function listChatThreadsForHatenaAccount(
     query: row.query ?? undefined,
     url: row.url ?? undefined,
     title: row.title ?? undefined,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updatedAt.toISOString(),
     messageCount: row.messageCount,
     lastMessagePreview: row.lastMessagePreview ?? undefined,
   }));
@@ -80,7 +81,7 @@ export async function getChatThreadForHatenaAccount(
     query: row.query ?? undefined,
     url: row.url ?? undefined,
     title: row.title ?? undefined,
-    updatedAt: row.updatedAt,
+    updatedAt: row.updatedAt.toISOString(),
     messageCount: row.messageCount,
     lastMessagePreview: row.lastMessagePreview ?? undefined,
     messages: parseMessages(row.messages),

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";

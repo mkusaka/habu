@@ -1,7 +1,5 @@
-"use client";
-
+import { Link, router } from "@inertiajs/react";
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { Bookmark, ExternalLink, AlertCircle, History, Menu, Search } from "lucide-react";
@@ -12,7 +10,6 @@ import type { ChatContext } from "@/lib/chat-context";
 import type { ChatThreadSummary } from "@/lib/chat-history";
 import { SearchPanel } from "./search-panel";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { SearchPageShell } from "./search-page-shell";
@@ -40,7 +37,6 @@ function ChatConversation({
   initialMessages: UIMessage[];
   initialPrompt?: string;
 }) {
-  const { refresh } = useRouter();
   const [input, setInput] = useState("");
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
@@ -85,7 +81,7 @@ function ChatConversation({
     messages: initialMessages,
     transport,
     onFinish: () => {
-      refresh();
+      router.reload();
     },
   });
 
@@ -195,7 +191,6 @@ export function ChatPageClient({
   title,
   error,
 }: ChatPageClientProps) {
-  const { push } = useRouter();
   const [isSearchPanelOpen, setIsSearchPanelOpen] = useState(
     () => !selectedUrl && !initialQuery && initialMessages.length === 0,
   );
@@ -214,7 +209,7 @@ export function ChatPageClient({
     if (normalizedUrl) searchParams.set("url", normalizedUrl);
     setIsSearchPanelOpen(false);
     const suffix = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
-    push(`/search/${params.sessionId}${suffix}`);
+    router.visit(`/search/${params.sessionId}${suffix}`);
   };
 
   const handleStartSearch = (e: FormEvent<HTMLFormElement>) => {

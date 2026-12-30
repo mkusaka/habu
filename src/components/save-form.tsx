@@ -1,7 +1,5 @@
-"use client";
-
+import { router } from "@inertiajs/react";
 import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { queueBookmark } from "@/lib/bookmark-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -120,6 +118,11 @@ function useDebounce<T>(value: T, delay: number): T {
   return debouncedValue;
 }
 
+// Without a server request, so that it also works offline
+function showSavedPage(hasHatena: boolean) {
+  router.replace({ component: "saved", url: "/saved", props: { hasHatena } });
+}
+
 export function SaveForm({
   initialUrl,
   initialTitle,
@@ -127,7 +130,6 @@ export function SaveForm({
   hasHatena,
   autoClose,
 }: SaveFormProps) {
-  const { push, replace } = useRouter();
   const [url, setUrl] = useState(initialUrl);
   const [title, setTitle] = useState(initialTitle);
   const [comment, setComment] = useState(initialComment);
@@ -212,9 +214,9 @@ export function SaveForm({
 
     // Only update if different from current URL
     if (window.location.search !== (search ? `?${search}` : "")) {
-      replace(newPath, { scroll: false });
+      router.replace({ url: newPath, preserveState: true, preserveScroll: true });
     }
-  }, [debouncedUrl, debouncedTitle, debouncedComment, autoClose, replace]);
+  }, [debouncedUrl, debouncedTitle, debouncedComment, autoClose]);
 
   // Track online status
   useEffect(() => {
@@ -227,7 +229,7 @@ export function SaveForm({
           description: "Connect to Hatena Bookmark in Settings to sync your bookmarks.",
           action: {
             label: "Settings",
-            onClick: () => push("/settings"),
+            onClick: () => router.visit("/settings"),
           },
         });
       }
@@ -247,7 +249,7 @@ export function SaveForm({
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [hasHatena, push]);
+  }, [hasHatena]);
 
   // Fetch title when URL changes (debounced)
   const fetchTitle = useCallback(
@@ -627,7 +629,7 @@ export function SaveForm({
     if (autoClose) window.close();
 
     // If the window remains open, show the saved page
-    replace("/saved");
+    showSavedPage(hasHatena);
   };
 
   const handleSave = () => {
@@ -659,7 +661,7 @@ export function SaveForm({
       if (autoClose) window.close();
 
       // If the window remains open, show the saved page
-      replace("/saved");
+      showSavedPage(hasHatena);
     }
     // Only run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -696,7 +698,10 @@ export function SaveForm({
           <div className="flex items-center gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-md text-sm">
             <AlertCircle className="size-4 text-blue-600" />
             <span className="text-blue-800 dark:text-blue-200">
-              <button onClick={() => push("/settings")} className="underline hover:no-underline">
+              <button
+                onClick={() => router.visit("/settings")}
+                className="underline hover:no-underline"
+              >
                 Connect to Hatena
               </button>{" "}
               to sync bookmarks
@@ -1171,7 +1176,7 @@ export function SaveForm({
             <AlertDialogAction
               onClick={() => {
                 // Use the input URL directly, as API response may not include url field
-                push(`/bookmarks/detail?url=${encodeURIComponent(url)}`);
+                router.visit(`/bookmarks/detail?url=${encodeURIComponent(url)}`);
               }}
             >
               Edit existing

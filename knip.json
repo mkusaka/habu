@@ -1,10 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
-    "open-next.config.ts",
     "vitest.dom.config.ts",
-    "src/polyfills.ts",
-    "src/app/sw.ts",
+    "src/pages/*.tsx",
+    "src/sw.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx"
   ],

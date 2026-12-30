@@ -9,8 +9,8 @@ habu is a PWA (Progressive Web App) for quickly saving bookmarks to Hatena Bookm
 ## Key Architecture Decisions
 
 ### Deployment & Runtime
-- **Platform**: Cloudflare Workers via OpenNext
-- **Framework**: Next.js 16 (App Router) with Turbopack
+- **Platform**: Cloudflare Workers (`@cloudflare/vite-plugin`)
+- **Framework**: Hono + Inertia (`@hono/inertia`) on the server, React 19 on the client, built with Vite. Pages render in the browser only (no SSR)
 - **Database**: Cloudflare D1 (SQLite) for auth, IndexedDB (Dexie.js) for client-side queue
 - **Authentication**: Better Auth with anonymous plugin (stateless session using JWE)
 - **OAuth**: Custom OAuth 1.0a implementation for Hatena (using oauth-1.0a + CryptoJS for HMAC-SHA1)
@@ -93,7 +93,7 @@ wrangler secret put OPENAI_API_KEY
 
 ### PWA Features
 - Web Share Target: `/api/share` receives shared URLs from mobile browsers
-- Service Worker: `src/app/sw.ts` (Serwist-based, generates public/sw.js)
+- Service Worker: `src/sw.ts` (Serwist-based, `vite build` emits `/sw.js`; registered in production builds only)
 - Manifest: `public/manifest.json` defines share_target configuration
 - Offline support: All bookmarks saved locally first, synced when online
 
@@ -102,8 +102,19 @@ wrangler secret put OPENAI_API_KEY
 - Also triggers on: page visibility change, online event, after adding bookmark
 - Uses fetch with `credentials: 'include'` to send session cookies
 
+### Pages
+- `src/server/pages.ts` loads the props of each page and calls `c.render("<name>", props)`; `src/pages/<name>.tsx` is its component
+- Props are sent to the browser as JSON: use no `Date`, and never include tokens
+- Slow Hatena API data is a `defer()` prop, shown with `<Deferred>`; refresh it with `router.reload({ only: ["result"] })`
+- The Worker inserts the page data into the built `index.html`, which also holds the static `<head>`
+
 ### API Routes Structure
-- `/api/auth/[...all]`: Better Auth endpoints (sign-in, session, etc.)
+Registered in `src/server/app.ts`, handlers in `src/server/api/`.
+- Write handlers with `defineHandler` from `src/server/context.ts`, and return plain values for successful JSON
+- Validate every `json` / `form` / `query` / `param` input with a zod schema: `defineHandler({ json: Schema })(sameOrigin, async (c, { json }) => ...)`. Shared schemas are in `src/server/schemas.ts`
+- `app.onError` turns a failed schema into `400 { success: false, error: "<first message>" }`. Page queries use `.catch()` instead, so a broken link still opens
+- Put `sameOrigin` before handlers that change data
+- `/api/auth/*`: Better Auth endpoints (sign-in, session, etc.)
 - `/api/habu/oauth/start`: Initiates Hatena OAuth flow
 - `/api/habu/oauth/callback`: Handles OAuth callback, stores tokens
 - `/api/habu/bookmark`: Creates bookmark on Hatena (with optional AI-generated summary+tags when no comment provided)
@@ -186,6 +197,6 @@ When working on UI in this repo, prefer reusing shadcn/ui components from `src/c
 
 1. **OAuth signature failures**: Ensure all parameters in `data` are included in signature (oauth-1.0a library requirement)
 2. **Missing D1 binding**: Always pass `env.DB` to `createAuth()` in API routes
-3. **Session cookies in Cloudflare**: Must use `nextCookies()` plugin as last Better Auth plugin
+3. **Session cookies**: Read sessions with `getSession(c)` from `src/server/context.ts`. For other `auth.api.*` calls, pass `returnHeaders: true` and push the `Set-Cookie` values to `c.var.authCookies`, or the browser never gets them
 4. **IndexedDB version changes**: Must increment version in `HabuDatabase.constructor()` and add upgrade path
-5. **Turbopack warnings**: Serwist shows warnings with Turbopack (suppressed via `SERWIST_SUPPRESS_TURBOPACK_WARNING=1`)
+5. **Service worker caches**: Full page, Inertia JSON, and partial responses share one URL, so `src/sw.ts` keeps them in separate caches

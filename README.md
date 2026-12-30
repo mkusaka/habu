@@ -13,9 +13,9 @@ Quick bookmark saving PWA for Hatena Bookmark with offline support.
 
 ## Architecture
 
-- **Framework**: Next.js 16 (App Router)
+- **Framework**: Hono + Inertia + React (Vite)
 - **Authentication**: Better Auth with anonymous plugin
-- **Deployment**: OpenNext → Cloudflare Workers
+- **Deployment**: Cloudflare Workers
 - **Database**: Cloudflare D1 (for Better Auth sessions and Hatena tokens)
 - **Client Storage**: IndexedDB (Dexie.js) for bookmark queue
 - **Service Worker**: Serwist for PWA + fetch interception
@@ -117,18 +117,13 @@ Share-target saves attempt to close the share window; manual saves leave the app
 
 ```
 src/
-├── app/
-│   ├── api/
-│   │   ├── auth/[...all]/       # Better Auth endpoints
-│   │   └── habu/
-│   │       ├── oauth/           # Hatena OAuth flow
-│   │       └── bookmark/        # Bookmark API
-│   ├── share/                   # Web Share Target endpoint
-│   ├── saved/                   # Success feedback page
-│   ├── queue/                   # Queue management UI
-│   ├── settings/                # Settings & Hatena connection
-│   ├── sw.ts                    # Service Worker (fetch interception)
-│   └── page.tsx                 # Home page
+├── server/                      # Cloudflare Worker (Hono)
+│   ├── app.ts                   # Entry point and API routes
+│   ├── pages.ts                 # Props for each page (Inertia)
+│   └── api/                     # API handlers
+├── pages/                       # Page components (React)
+├── client.tsx                   # Browser entry point
+├── sw.ts                        # Service Worker (fetch interception)
 ├── lib/
 │   ├── auth.ts                  # Better Auth config
 │   ├── hatena-oauth.ts          # OAuth 1.0a helpers

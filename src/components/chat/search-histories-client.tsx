@@ -1,8 +1,5 @@
-"use client";
-
+import { Link, router } from "@inertiajs/react";
 import { History, Home, MessageSquare, Search } from "lucide-react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ChatThreadSummary } from "@/lib/chat-history";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,8 +10,8 @@ interface SearchHistoriesClientProps {
   historyThreads: ChatThreadSummary[];
 }
 
-function formatUpdatedAt(timestamp: Date): string {
-  return timestamp.toLocaleString("ja-JP", {
+function formatUpdatedAt(timestamp: string): string {
+  return new Date(timestamp).toLocaleString("ja-JP", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -24,8 +21,6 @@ function formatUpdatedAt(timestamp: Date): string {
 }
 
 export function SearchHistoriesClient({ historyThreads }: SearchHistoriesClientProps) {
-  const { push } = useRouter();
-
   return (
     <SearchPageShell
       title="Histories"
@@ -72,7 +67,7 @@ export function SearchHistoriesClient({ historyThreads }: SearchHistoriesClientP
               key={thread.id}
               type="button"
               className="w-full text-left"
-              onClick={() => push(`/search/${thread.id}`)}
+              onClick={() => router.visit(`/search/${thread.id}`)}
             >
               <Card className="h-full gap-0 overflow-hidden py-0 transition-colors hover:bg-accent">
                 <CardHeader className="gap-1 p-4">

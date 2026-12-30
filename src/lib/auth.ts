@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous } from "better-auth/plugins";
-import { nextCookies } from "better-auth/next-js";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 
@@ -72,10 +71,7 @@ function buildAuth(db: D1Database) {
       },
     },
 
-    plugins: [
-      anonymous(),
-      nextCookies(), // Must be last plugin - handles cookie setting in Next.js
-    ],
+    plugins: [anonymous()],
 
     // Account settings
     account: {
@@ -166,17 +162,18 @@ async function raceHang<T>(promise: Promise<T>, ms: number): Promise<T | typeof 
 
 export async function getSessionWithRecovery(
   db: D1Database,
-  headers: Headers | Record<string, string>,
-  ctx?: WaitUntilContext,
+  headers: Headers,
+  ctx: WaitUntilContext | undefined,
+  // A refresh extends the DB session, so its Set-Cookie headers must reach the browser too
+  onResponseHeaders: (headers: Headers) => void,
 ): Promise<Session | null> {
   const state = getAuthState(db);
   const auth = createAuth(db, ctx);
-  // Server components pass a plain object and cannot write cookies. Refreshing there would
-  // extend the DB session but not the browser cookie, so leave it to route handlers.
-  const input = { headers, query: { disableRefresh: !(headers instanceof Headers) } };
+  const input = { headers, returnHeaders: true } as const;
   const first = await raceHang(auth.api.getSession(input), SESSION_TIMEOUT_MS);
   if (first !== HANG) {
-    return first;
+    onResponseHeaders(first.headers);
+    return first.response;
   }
 
   if (state.auth === auth) {
@@ -190,7 +187,8 @@ export async function getSessionWithRecovery(
   console.warn("better_auth_session_hang", { recovered });
 
   if (recovered) {
-    return second;
+    onResponseHeaders(second.headers);
+    return second.response;
   }
 
   if (state.auth === fresh) {

@@ -21,7 +21,7 @@ it("Drizzle schema has every column Better Auth requires", async () => {
   expect(await checkSchema?.()).toBeUndefined();
 });
 
-it("keeps a session alive past 7 days when pages load before API calls", async () => {
+it("keeps a session alive past 7 days when only pages load", async () => {
   await applyD1Migrations(DB, TEST_MIGRATIONS);
   vi.useFakeTimers({ toFake: ["Date"] });
 
@@ -31,31 +31,28 @@ it("keeps a session alive past 7 days when pages load before API calls", async (
       .filter(([, { expiresAt }]) => expiresAt > Date.now())
       .map(([name, { value }]) => `${name}=${value}`)
       .join("; ");
-  const callAuth = async (path: string, init?: RequestInit) => {
-    const response = await createAuth(DB).handler(
-      new Request(`${ORIGIN}/api/auth${path}`, {
-        ...init,
-        headers: { cookie: cookie(), origin: ORIGIN },
-      }),
-    );
-    for (const header of response.headers.getSetCookie()) {
+  const storeCookies = (headers: Headers) => {
+    for (const header of headers.getSetCookie()) {
       const [, name, value] = header.match(/^([^=]+)=([^;]*)/)!;
       const maxAge = Number(header.match(/max-age=(\d+)/i)?.[1]);
       jar.set(name, { value, expiresAt: Date.now() + maxAge * 1000 });
     }
-    return response;
   };
 
-  const signIn = await callAuth("/sign-in/anonymous", { method: "POST" });
+  const signIn = await createAuth(DB).handler(
+    new Request(`${ORIGIN}/api/auth/sign-in/anonymous`, {
+      method: "POST",
+      headers: { origin: ORIGIN },
+    }),
+  );
   expect(signIn.status).toBe(200);
+  storeCookies(signIn.headers);
 
   for (let day = 1; day <= 10; day++) {
     vi.setSystemTime(Date.now() + DAY_MS);
-    // Server components read the session first but cannot write cookies
     expect(
-      await getSessionWithRecovery(DB, { cookie: cookie() }),
-      `page, day ${day}`,
+      await getSessionWithRecovery(DB, new Headers({ cookie: cookie() }), undefined, storeCookies),
+      `day ${day}`,
     ).not.toBeNull();
-    expect(await (await callAuth("/get-session")).json(), `API, day ${day}`).not.toBeNull();
   }
 });

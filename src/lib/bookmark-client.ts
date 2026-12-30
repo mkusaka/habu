@@ -1,5 +1,3 @@
-"use client";
-
 import type { BookmarkRequest, BookmarkResponse } from "@/types/habu";
 import { cleanUrl } from "@/lib/url-cleaner";
 

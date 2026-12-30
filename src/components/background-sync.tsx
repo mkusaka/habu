@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { triggerSync } from "@/lib/bookmark-client";
 import { toast } from "sonner";

@@ -63,7 +63,7 @@
   },
   "devDependencies": {
     "@babel/core": "8.1.9",
-    "@cloudflare/vite-plugin": "1.72.3",
+    "@cloudflare/vite-plugin": "1.72.4",
     "@cloudflare/vitest-plugin": "1.13.2",
     "@rolldown/plugin-babel": "0.3.2",
     "@serwist/vite": "9.6.0",
@@ -79,7 +79,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "drizzle-kit": "0.31.11",
     "happy-dom": "21.0.4",
-    "knip": "6.57.0",
+    "knip": "6.58.0",
     "lefthook": "2.3.3",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
@@ -87,7 +87,7 @@
     "tailwindcss": "4.3.5",
     "tw-animate-css": "1.5.0",
     "typescript": "7.1.2",
-    "vite": "8.4.5",
+    "vite": "8.4.6",
     "vitest": "5.1.2",
     "wrangler": "4.177.0"
   }

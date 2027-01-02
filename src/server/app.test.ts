@@ -116,7 +116,7 @@ describe("pages", () => {
     const title = "</script><script>alert(1)</script> $& $`";
     const html = await (await request(`/?title=${encodeURIComponent(title)}`)).text();
     expect(html.match(/<\/script>/g)).toHaveLength(1);
-    const json = html.match(/<script[^>]*>(.*?)<\/script>/)![1];
+    const json = html.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/)![1];
     expect(JSON.parse(json).props.initialTitle).toBe(title);
   });
 

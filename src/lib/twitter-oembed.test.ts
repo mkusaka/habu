@@ -50,4 +50,16 @@ describe("fetchTwitterOEmbed", () => {
     expect(md).toContain("Someone (@someone)");
     expect(md).toContain("https://twitter.com/someone/status/123");
   });
+
+  it("decodes entities once and drops unterminated tags", async () => {
+    fetchMock
+      .get("https://publish.twitter.com")
+      .intercept({ path: /\/oembed/ })
+      .reply(200, JSON.stringify({ html: "<p>&#38;lt; &amp;lt;b&amp;gt; &lt;i&gt; <script</p>" }), {
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+
+    const oembed = await fetchTwitterOEmbed("https://x.com/someone/status/123");
+    expect(oembed?.text).toBe("&lt; &lt;b&gt; <i>");
+  });
 });

@@ -22,25 +22,29 @@ type TwitterOEmbed = {
   text?: string;
 };
 
+const NAMED_ENTITIES = new Map([
+  ["nbsp", " "],
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["quot", '"'],
+  ["mdash", "—"],
+  ["ndash", "–"],
+]);
+
+// A single pass, so that a decoded "&" is never decoded again
 function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&#(x?)([0-9a-fA-F]+);/g, (_m, isHex, code) => {
-      const value = Number.parseInt(code, isHex ? 16 : 10);
-      if (!Number.isFinite(value)) return "";
-      try {
-        return String.fromCodePoint(value);
-      } catch {
-        return "";
-      }
-    })
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&mdash;/g, "—")
-    .replace(/&ndash;/g, "–");
+  return text.replace(/&(?:#(x?)([0-9a-fA-F]+)|([a-z]+));/g, (match, isHex, code, name) => {
+    if (name) return NAMED_ENTITIES.get(name) ?? match;
+
+    const value = Number.parseInt(code, isHex ? 16 : 10);
+    if (!Number.isFinite(value)) return "";
+    try {
+      return String.fromCodePoint(value);
+    } catch {
+      return "";
+    }
+  });
 }
 
 function extractTweetTextFromOEmbedHtml(html: string): string | undefined {
@@ -48,7 +52,7 @@ function extractTweetTextFromOEmbedHtml(html: string): string | undefined {
   if (!match?.[1]) return undefined;
 
   const withoutBreaks = match[1].replace(/<br\s*\/?\s*>/gi, "\n");
-  const stripped = withoutBreaks.replace(/<[^>]*>/g, "");
+  const stripped = withoutBreaks.replace(/<[^>]*(?:>|$)/g, "");
   const decoded = decodeHtmlEntities(stripped);
   const normalized = decoded.replace(/\s+/g, " ").trim();
   return normalized || undefined;
